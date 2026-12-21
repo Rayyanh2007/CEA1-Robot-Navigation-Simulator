@@ -27,3 +27,14 @@
 - **Result:** Repository files created.
 - **Notes:** Program file is named 2026-EE-106_CEA1.py and contains the map block for roll 2026-EE-106.
 
+## Entry 4 - Checking the code against the handout
+- **Prompt:** Uploaded the code and the assignment PDF and asked whether the code is right and works for every condition in the files.
+- **Test:** Claude compared the code with the handout, then ran the fixed version on our map and on random maps up to 15x15.
+- **Result:** Fixed: status names (`CRASH`, `OUT_OF_BATTERY`, `INVALID_COMMAND`, `ACTION_FAILED`), failed `P`/`C` reporting OK, `F0` being accepted, the mission analysis module, long functions, the menu and a higher recursion limit.
+- **Notes:** Earlier tests did not catch these because the handout rules were not available then. The instructor's hidden test cannot be checked, and very large maps could still hit the recursion limit.
+
+## Entry 5 - Report, demo image and publishing 
+- **Prompt:** Asked for the report as PDF and an editable copy, a demo image, a LinkedIn description and help with GitHub.
+- **Test:** Ran the five test missions (success with pickup and charge, crash, out of battery, invalid command, failed action).
+- **Result:** All five gave the expected status. Got the report (PDF and Word), `robocart_demo.png`, a project description and commit steps.
+- **Notes:** AI help is also declared in the report, as the handout requires.
