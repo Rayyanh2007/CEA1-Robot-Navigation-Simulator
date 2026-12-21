@@ -6,6 +6,7 @@ Members: 2026-EE-101, 2026-EE-104, 2026-EE-106
 """
 
 import copy
+import sys
 
 # MAP BLOCK:
 # Roll number: 2026-EE-106
@@ -29,18 +30,21 @@ TARGET = (8, 9)       # (row, col) for find_path
 DIRS = ["N", "E", "S", "W"]                       # clockwise order
 MOVES = {"N": (-1, 0), "E": (0, 1), "S": (1, 0), "W": (0, -1)}
 
+sys.setrecursionlimit(10000)          # find_path needs this on big maps
+
 
 # ===== Module 1: map loader and display =====
 
 def load_map(rows):                                   # REQUIRED
     """Turn a list of strings into a list of lists.
-    Raise ValueError if the rows have different lengths or contain
-    a symbol other than  .  #  P  C
+    Raise ValueError for an empty map, rows of different lengths
+    or a symbol other than  .  #  P  C
     """
-    width = len(rows[0])
+    if not rows or not rows[0]:
+        raise ValueError("map is empty")
     grid = []
     for row in rows:
-        if len(row) != width:
+        if len(row) != len(rows[0]):
             raise ValueError("rows have different lengths")
         for ch in row:
             if ch not in ".#PC":
@@ -70,13 +74,12 @@ def parse_commands(text):                             # REQUIRED
     """
     result = []
     for token in text.upper().split():
-        letter = token[0]
-        rest = token[1:]
+        letter, rest = token[0], token[1:]
         if letter not in "FLRPC":
             raise ValueError("unknown command: " + token)
         if rest == "":
             count = 1 if letter == "F" else 0
-        elif rest.isdigit() and letter == "F":
+        elif letter == "F" and rest.isdigit() and int(rest) > 0:
             count = int(rest)
         else:
             raise ValueError("bad command: " + token)
@@ -85,102 +88,103 @@ def parse_commands(text):                             # REQUIRED
 
 
 # ===== Module 3: mission executor =====
+# Helpers raise RuntimeError(status, reason); run_mission catches it.
+
+def move_forward(grid, state, steps):
+    """Move cell by cell, stopping at a wall, edge or empty battery."""
+    for _ in range(steps):
+        dr, dc = MOVES[state["dir"]]
+        r, c = state["row"] + dr, state["col"] + dc
+        inside = 0 <= r < len(grid) and 0 <= c < len(grid[0])
+        if not inside or grid[r][c] == "#":
+            raise RuntimeError("CRASH", "crashed at (%d,%d)" % (r, c))
+        if state["battery"] < 1:
+            raise RuntimeError("OUT_OF_BATTERY", "no battery to move")
+        state["row"], state["col"] = r, c
+        state["battery"] -= 1
+        state["distance"] += 1
+    return "moved %d, now at (%d,%d)" % (steps, state["row"], state["col"])
+
+
+def turn(state, letter, turn_cost):
+    """Turn 90 degrees left or right."""
+    if state["battery"] < turn_cost:
+        raise RuntimeError("OUT_OF_BATTERY", "no battery to turn")
+    step = 1 if letter == "R" else -1
+    state["dir"] = DIRS[(DIRS.index(state["dir"]) + step) % 4]
+    state["battery"] -= turn_cost
+    return "turned %s, now facing %s" % (letter, state["dir"])
+
+
+def pick_up(grid, state):
+    """Pick up the package on the current cell."""
+    r, c = state["row"], state["col"]
+    if grid[r][c] != "P":
+        raise RuntimeError("ACTION_FAILED", "no package here")
+    grid[r][c] = "."
+    state["packages"] += 1
+    return "picked up a package at (%d,%d)" % (r, c)
+
+
+def charge(grid, state, full_battery):
+    """Refill the battery on a charging station."""
+    if grid[state["row"]][state["col"]] != "C":
+        raise RuntimeError("ACTION_FAILED", "no charger here")
+    state["battery"] = full_battery
+    return "recharged to %d" % full_battery
+
+
+def run_command(grid, state, command, battery, turn_cost):
+    """Run one (letter, count) command and return its log line."""
+    letter, count = command
+    if letter == "F":
+        return move_forward(grid, state, count)
+    if letter in ("L", "R"):
+        return turn(state, letter, turn_cost)
+    if letter == "P":
+        return pick_up(grid, state)
+    return charge(grid, state, battery)
+
 
 def run_mission(grid, start, commands, battery, turn_cost):   # REQUIRED
-    """Run the commands on a COPY of grid and return the state dictionary
-    with keys: row, col, dir, battery, packages, distance, status, log.
+    """Run the commands on a COPY of grid and return the state dictionary.
     Never raises an error: the problem is stored in state['status'].
     """
     g = copy.deepcopy(grid)
-    row, col, d = start
-    state = {"row": row, "col": col, "dir": d, "battery": battery,
-             "packages": 0, "distance": 0, "status": "OK", "log": []}
-
-    # accept either a string or an already-parsed list
-    if isinstance(commands, str):
-        try:
+    state = {"row": start[0], "col": start[1], "dir": start[2],
+             "battery": battery, "packages": 0, "distance": 0,
+             "status": "OK", "log": []}
+    try:
+        if isinstance(commands, str):
             commands = parse_commands(commands)
-        except ValueError as e:
-            state["status"] = "invalid command: " + str(e)
-            return state
-
-    for letter, n in commands:
-        if letter == "F":
-            for _ in range(n):
-                dr, dc = MOVES[state["dir"]]
-                nr = state["row"] + dr
-                nc = state["col"] + dc
-                if not (0 <= nr < len(g) and 0 <= nc < len(g[0])):
-                    state["status"] = "stopped: edge of map"
-                    state["log"].append("hit the edge at (%d,%d)" % (nr, nc))
-                    return state
-                if g[nr][nc] == "#":
-                    state["status"] = "stopped: blocked by obstacle"
-                    state["log"].append("obstacle at (%d,%d)" % (nr, nc))
-                    return state
-                if state["battery"] < 1:
-                    state["status"] = "stopped: battery empty"
-                    state["log"].append("no battery to move")
-                    return state
-                state["row"], state["col"] = nr, nc
-                state["battery"] -= 1
-                state["distance"] += 1
-                state["log"].append("moved to (%d,%d), battery %d"
-                                    % (nr, nc, state["battery"]))
-
-        elif letter in "LR":
-            if state["battery"] < turn_cost:
-                state["status"] = "stopped: battery empty"
-                state["log"].append("no battery to turn")
-                return state
-            i = DIRS.index(state["dir"])
-            i = (i + 1) % 4 if letter == "R" else (i - 1) % 4
-            state["dir"] = DIRS[i]
-            state["battery"] -= turn_cost
-            state["log"].append("turned %s, now facing %s"
-                                % (letter, state["dir"]))
-
-        elif letter == "P":
-            r, c = state["row"], state["col"]
-            if g[r][c] == "P":
-                g[r][c] = "."
-                state["packages"] += 1
-                state["log"].append("picked up a package at (%d,%d)" % (r, c))
-            else:
-                state["log"].append("no package here")
-
-        elif letter == "C":
-            r, c = state["row"], state["col"]
-            if g[r][c] == "C":
-                state["battery"] = battery
-                state["log"].append("recharged to %d" % battery)
-            else:
-                state["log"].append("no charger here")
-
+        for command in commands:
+            line = run_command(g, state, command, battery, turn_cost)
+            state["log"].append(line)
+    except ValueError:
+        state["status"] = "INVALID_COMMAND"
+    except RuntimeError as e:
+        state["status"] = e.args[0]
+        state["log"].append(e.args[1])
     return state
 
 
-# ===== Module 4: analysis (map, filter, lambda, sorted) =====
+# ===== Module 4: mission analysis (map, filter, lambda, sorted) =====
 
-def all_cells(grid):
-    """List of every (row, col) in the grid."""
-    return [(r, c) for r in range(len(grid)) for c in range(len(grid[0]))]
-
-
-def find_symbol(grid, symbol):
-    """All cells holding the given symbol, found with filter + lambda."""
-    return list(filter(lambda p: grid[p[0]][p[1]] == symbol, all_cells(grid)))
+def energy_used(result, turn_cost):
+    """Battery spent on moving and turning (charging does not reduce it)."""
+    turns = list(filter(lambda s: s.startswith("turned"), result["log"]))
+    return result["distance"] + turn_cost * len(turns)
 
 
-def sort_by_distance(cells, row, col):
-    """Sort cells by Manhattan distance from (row, col), nearest first."""
-    return sorted(cells, key=lambda p: abs(p[0] - row) + abs(p[1] - col))
-
-
-def distances_to_target(grid, target):
-    """Manhattan distance from every cell to the target, using map + lambda."""
-    return list(map(lambda p: abs(p[0] - target[0]) + abs(p[1] - target[1]),
-                    all_cells(grid)))
+def analyse_missions(results, turn_cost):
+    """Return totals, successful missions and a ranking by energy used."""
+    return {
+        "distance": sum(map(lambda r: r["distance"], results)),
+        "packages": sum(map(lambda r: r["packages"], results)),
+        "energy": sum(map(lambda r: energy_used(r, turn_cost), results)),
+        "successful": list(filter(lambda r: r["status"] == "OK", results)),
+        "ranking": sorted(results, key=lambda r: energy_used(r, turn_cost)),
+    }
 
 
 # ===== Module 5: route finder =====
@@ -191,44 +195,40 @@ def find_path(grid, start, target, visited=None):     # REQUIRED
     """
     if visited is None:
         visited = set()
+    r, c = start
+    if not (0 <= r < len(grid) and 0 <= c < len(grid[0])):
+        return None
+    if grid[r][c] == "#" or start in visited:
+        return None
     if start == target:
         return [start]
     visited.add(start)
-    r, c = start
-    for dr, dc in ((-1, 0), (0, 1), (1, 0), (0, -1)):
-        nr, nc = r + dr, c + dc
-        if (0 <= nr < len(grid) and 0 <= nc < len(grid[0])
-                and grid[nr][nc] != "#" and (nr, nc) not in visited):
-            rest = find_path(grid, (nr, nc), target, visited)
-            if rest is not None:
-                return [start] + rest
+    for dr, dc in MOVES.values():
+        rest = find_path(grid, (r + dr, c + dc), target, visited)
+        if rest is not None:
+            return [start] + rest
     return None
+
+
+def turn_commands(facing, need):
+    """Fewest turns to rotate from one direction to another."""
+    diff = (DIRS.index(need) - DIRS.index(facing)) % 4
+    return [[], ["R"], ["R", "R"], ["L"]][diff]
 
 
 def path_to_commands(cells, start_dir):               # REQUIRED
     """Turn a list of cells into a command string such as 'F2 R F1'."""
-    delta_to_dir = {(-1, 0): "N", (0, 1): "E", (1, 0): "S", (0, -1): "W"}
-    cmds = []
-    facing = start_dir
-    forward = 0
-    for i in range(len(cells) - 1):
-        r1, c1 = cells[i]
-        r2, c2 = cells[i + 1]
-        need = delta_to_dir[(r2 - r1, c2 - c1)]
+    names = {move: name for name, move in MOVES.items()}
+    cmds, facing, forward = [], start_dir, 0
+    for (r1, c1), (r2, c2) in zip(cells, cells[1:]):
+        need = names[(r2 - r1, c2 - c1)]
         if need != facing:
-            if forward > 0:
+            if forward:
                 cmds.append("F" + str(forward))
-                forward = 0
-            diff = (DIRS.index(need) - DIRS.index(facing)) % 4
-            if diff == 1:
-                cmds.append("R")
-            elif diff == 3:
-                cmds.append("L")
-            else:
-                cmds.extend(["R", "R"])
-            facing = need
+            cmds.extend(turn_commands(facing, need))
+            facing, forward = need, 0
         forward += 1
-    if forward > 0:
+    if forward:
         cmds.append("F" + str(forward))
     return " ".join(cmds)
 
@@ -236,9 +236,11 @@ def path_to_commands(cells, start_dir):               # REQUIRED
 # ===== Main program =====
 
 def print_state(grid, state):
+    """Show the final map and the mission result."""
     show_map(grid, state["row"], state["col"], state["dir"])
     print("Status:", state["status"])
-    print("Position: (%d,%d) facing %s" % (state["row"], state["col"], state["dir"]))
+    print("Position: (%d,%d) facing %s"
+          % (state["row"], state["col"], state["dir"]))
     print("Battery:", state["battery"], " Packages:", state["packages"],
           " Distance:", state["distance"])
     print("Log:")
@@ -246,62 +248,55 @@ def print_state(grid, state):
         print("   ", line)
 
 
+def run_and_record(grid, commands, history):
+    """Run a mission, print it and save it in the history."""
+    state = run_mission(grid, START, commands, BATTERY, TURN_COST)
+    history.append(state)
+    print_state(grid, state)
+
+
+def run_route(grid, history):
+    """Find a route to TARGET and run it."""
+    path = find_path(grid, (START[0], START[1]), TARGET)
+    if path is None:
+        print("No path to the target.")
+        return
+    route = path_to_commands(path, START[2])
+    print("Route:", route)
+    run_and_record(grid, route, history)
+
+
+def print_report(history):
+    """Display the analysis of all missions run so far."""
+    report = analyse_missions(history, TURN_COST)
+    print("Missions:", len(history), " Successful:", len(report["successful"]))
+    print("Total distance:", report["distance"],
+          " Packages:", report["packages"], " Energy:", report["energy"])
+    print("Ranking by energy used (lowest first):")
+    for r in report["ranking"]:
+        print("   ", energy_used(r, TURN_COST), r["status"])
+
+
 def main():
     """Menu that uses all five modules."""
     try:
-        grid = load_map(MAP)                                    # Module 1
+        grid = load_map(MAP)
     except ValueError as e:
         print("Map error:", e)
         return
-    start_cell = (START[0], START[1])
-
+    history = []
     while True:
-        print("\n===== Robot Navigation Simulator =====")
-        print("1. Show map")
-        print("2. Run my own commands")
-        print("3. Map analysis")
-        print("4. Find route to target and run it")
-        print("5. Quit")
+        print("\n1.Show map  2.Run commands  3.Report  4.Find route  5.Quit")
         choice = input("Choose 1-5: ").strip()
-
         if choice == "1":
-            show_map(grid, START[0], START[1], START[2])
-
+            show_map(grid, *START)
         elif choice == "2":
-            text = input("Commands (e.g. F3 R F2 P C): ")
-            try:
-                cmds = parse_commands(text)                     # Module 2
-            except ValueError as e:
-                print("Invalid command:", e)
-                continue
-            state = run_mission(grid, START, cmds, BATTERY, TURN_COST)  # Module 3
-            print_state(grid, state)
-
-        elif choice == "3":                                     # Module 4
-            pk = find_symbol(grid, "P")
-            ch = find_symbol(grid, "C")
-            print("Packages, nearest first:", sort_by_distance(pk, START[0], START[1]))
-            print("Chargers, nearest first:", sort_by_distance(ch, START[0], START[1]))
-            d = distances_to_target(grid, TARGET)
-            print("Farthest cell from target is %d steps away" % max(d))
-
-        elif choice == "4":                                     # Module 5
-            path = find_path(grid, start_cell, TARGET)
-            if path is None:
-                print("No path to the target.")
-                continue
-            route = path_to_commands(path, START[2])
-            print("Route (%d cells): %s" % (len(path), route))
-            state = run_mission(grid, START, route, BATTERY, TURN_COST)
-            print_state(grid, state)
-            if state["status"] != "OK":
-                print("The route did not finish. Try a bigger battery:")
-                state = run_mission(grid, START, route, 1000, TURN_COST)
-                print("With battery 1000:", state["status"],
-                      "ended at (%d,%d)" % (state["row"], state["col"]))
-
+            run_and_record(grid, input("Commands (e.g. F3 R P C): "), history)
+        elif choice == "3":
+            print_report(history)
+        elif choice == "4":
+            run_route(grid, history)
         elif choice == "5":
-            print("Goodbye.")
             break
         else:
             print("Please type a number from 1 to 5.")
