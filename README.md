@@ -1,51 +1,45 @@
-CEA 1 - Robot Navigation Simulator
+# RoboCart - Robot Navigation Simulator
 
-A Python program that simulates a battery-powered robot on a grid map. The map is generated from the group leader's roll number by get_my_map.py.
+A Python simulator for a battery-powered robot that carries lab packages across a grid map. Group lab project (CEA 1, 3 members).
 
-Group leader's roll number: 2026-EE-106
-Members: 2026-EE-101, 2026-EE-104, 2026-EE-106
+![Demo route](robocart_demo.png)
 
-Files
-File	Purpose
-2026-EE-106_CEA1.py	The program (named after the leader's roll number)
-get_my_map.py	Instructor's map generator (run it to regenerate the map block for a roll number)
-PROMPT_LOG.md	Log of every AI prompt used: prompt, test, result, notes
-How to run
+## Features
+- Loads and validates the map, and draws the robot as `^ > v <`
+- Checks the whole command string before running it
+- Runs missions on a copy of the map and reports why they fail
+- Analyses missions: totals, successes and ranking by energy used
+- Finds a route with recursive depth-first search
+
+## Requirements
+Python 3, standard library only.
+
+## Run
+```bash
 python 2026-EE-106_CEA1.py
+```
 
-A menu appears:
+Menu: `1` show map, `2` run commands, `3` mission report, `4` find route, `5` quit.
 
-Show map
-Run my own commands (e.g. F3 R F2 P C)
-Map analysis
-Find route to target and run it
-Quit
-Commands
-Command	Meaning
-F / Fn	Move forward 1 / n cells
-L, R	Turn left / right (costs TURN_COST battery)
-P	Pick up a package on the current cell
-C	Recharge on a charger cell
+## Commands
+| Command | Meaning | Battery cost |
+|---|---|---|
+| `F<n>` | Move forward n cells (`F` means `F1`) | 1 per cell |
+| `L` / `R` | Turn 90 degrees | Turn cost |
+| `P` | Pick up a package | 0 |
+| `C` | Recharge at a charger | 0 |
 
-Map symbols: . free, # obstacle, P package, C charger.
+Example: `F2 R F5 R F2 P R R F3 R F2 C`
 
-Modules:
+## Map symbols
+`.` free, `#` wall, `P` package, `C` charger
 
-Map loader and display - load_map, show_map
-Command parser - parse_commands
-Mission executor - run_mission (works on a copy of the grid, never raises, reports problems in state['status'])
-Analysis - find_symbol, sort_by_distance, distances_to_target (uses map, filter, lambda, sorted)
-Route finder - find_path (recursive DFS with backtracking and a visited set), path_to_commands
-Assumptions (check against the handout)
-A forward step costs 1 battery per cell.
-C on a charger refills the battery to its starting value.
-Only F takes a number; L3 or P2 is invalid.
-P on an empty cell is logged, not treated as an error.
-find_path returns a valid route, not necessarily the shortest.
-Map for this group
+## Mission status
+`OK`, `INVALID_COMMAND`, `CRASH`, `OUT_OF_BATTERY`, `ACTION_FAILED`
 
-Generated with get_my_map.py for roll number 2026-EE-106: 9 rows x 10 columns, start (0, 0) facing East, battery 50, turn cost 1, target (8, 9), 3 packages, 2 chargers.
+## Limitations
+- The route found is not always the shortest, and it does not plan battery use or charging stops.
+- Very large maps could exceed Python's recursion limit.
 
-Not hard-coded
-
-Nothing in the program depends on this particular map. Sizes, start, battery, turn cost and target all come from the map block at the top (MAP, START, BATTERY, TURN_COST, TARGET). Replace the block with the block for any other roll number and every module still works.
+## AI assistance
+Claude (by Anthropic) was used to review and rewrite parts of the code and to help with documentation. See `PROMPT_LOG.md`.
