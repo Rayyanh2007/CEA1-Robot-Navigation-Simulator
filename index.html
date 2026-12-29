@@ -1,12 +1,114 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-  <meta charset="utf-8">
-  <title>Robot Navigation Simulator</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RoboCart: Robot Navigation Simulator</title>
+<style>
+:root{--bg:#f4f6fb;--fg:#10172a;--cell:#fff;--wall:#4a5568;--line:#cbd5e1}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#10172a;--fg:#e6edf3;--cell:#e2e8f0;--line:#334155}}
+body{margin:0;padding:16px;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;text-align:center}
+#map{display:grid;gap:3px;max-width:440px;margin:12px auto}
+.c{aspect-ratio:1;background:var(--cell);border:1px solid var(--line);border-radius:4px;display:flex;align-items:center;justify-content:center;font-weight:700;color:#10172a}
+.w{background:var(--wall)}.P{background:#e9a23b}.C{background:#5cc46b}.T{outline:3px solid #e53e3e;outline-offset:-3px}
+.bot{color:#1d4ed8;font-size:1.5em}
+button,input{font:inherit;padding:8px 12px;margin:3px;border-radius:8px;border:1px solid #64748b}
+</style>
 </head>
 <body>
-  <h1>Robot Navigation Simulator</h1>
-  <p>My page is working.</p>
+<h2>RoboCart: Robot Navigation Simulator</h2>
+<div id="info"></div>
+<div id="map"></div>
+<p id="msg">Use the arrow keys or buttons. The red outline is the target.</p>
+<div>
+<button data-a="L">⟲ Left</button><button data-a="F">▲ Forward</button><button data-a="R">⟳ Right</button>
+<button data-a="P">Pick up (P)</button><button data-a="C">Charge (C)</button>
+</div>
+<div>
+<input id="cmd" value="F2 R F5 R F2 P R R F3 R F2 C" aria-label="Commands">
+<button id="run">Run commands</button><button id="find">Find route</button><button id="reset">Reset</button>
+</div>
+<script>
+const MAP=[".........#","...#..#...","....#...#P","##...P.#..","..........","P.....#...","..#......#","...CC.#...","..###...#."];
+const START=[0,0,'E'],BATTERY=50,TURN=1,TARGET=[8,9];
+const DIRS="NESW",MOVES={N:[-1,0],E:[0,1],S:[1,0],W:[0,-1]},ARROW={N:"▲",E:"▶",S:"▼",W:"◀"};
+let g,s,timer;
+const $=id=>document.getElementById(id);
+function reset(){clearInterval(timer);g=MAP.map(r=>[...r]);s={r:START[0],c:START[1],d:START[2],bat:BATTERY,pk:0,dist:0,over:false};$("msg").textContent="Ready.";draw()}
+function draw(){
+  $("map").style.gridTemplateColumns=`repeat(${g[0].length},1fr)`;
+  $("map").innerHTML=g.map((row,r)=>row.map((x,c)=>{
+    const bot=r===s.r&&c===s.c, t=r===TARGET[0]&&c===TARGET[1];
+    return `<div class="c ${x==="#"?"w":x} ${t?"T":""}">${bot?`<span class="bot">${ARROW[s.d]}</span>`:"PC".includes(x)?x:""}</div>`}).join("")).join("");
+  $("info").textContent=`Battery ${s.bat}/${BATTERY} • Packages ${s.pk} • Distance ${s.dist}`;
+}
+function say(t){$("msg").textContent=t}
+function fail(t){s.over=true;say(t+" Press Reset.");return false}
+function step(a){
+  if(s.over)return false;
+  if(a==="F"){
+    const r=s.r+MOVES[s.d][0],c=s.c+MOVES[s.d][1];
+    if(!g[r]||!g[r][c]||g[r][c]==="#")return fail("CRASH!");
+    if(s.bat<1)return fail("Out of battery.");
+    s.r=r;s.c=c;s.bat--;s.dist++;say(r===TARGET[0]&&c===TARGET[1]?"🎉 Target reached!":"Moved.");
+  }else if(a==="L"||a==="R"){
+    if(s.bat<TURN)return fail("Out of battery.");
+    s.d=DIRS[(DIRS.indexOf(s.d)+(a==="R"?1:3))%4];s.bat-=TURN;say("Turned.");
+  }else if(a==="P"){
+    if(g[s.r][s.c]!=="P")return fail("No package here.");
+    g[s.r][s.c]=".";s.pk++;say("Package picked up.");
+  }else{
+    if(g[s.r][s.c]!=="C")return fail("No charger here.");
+    s.bat=BATTERY;say("Recharged.");
+  }
+  draw();return true;
+}
+function play(list){
+  clearInterval(timer);let i=0;
+  timer=setInterval(()=>{if(i>=list.length||!step(list[i++]))clearInterval(timer)},250);
+}
+function run(text){
+  const list=[];
+  for(const t of text.toUpperCase().split(/\s+/).filter(Boolean)){
+    const m=t.match(/^(F)(\d*)$|^([LRPC])$/), n=m&&m[2]?+m[2]:1;
+    if(!m||n<1||n>500){say("Invalid command: "+t);return}
+    for(let k=0;k<n;k++)list.push(m[1]||m[3]);
+  }
+  reset();play(list);
+}
+function findPath(r,c,seen){
+  const k=r+","+c;
+  if(!g[r]||!g[r][c]||g[r][c]==="#"||seen.has(k))return null;
+  if(r===TARGET[0]&&c===TARGET[1])return[[r,c]];
+  seen.add(k);
+  for(const [dr,dc] of Object.values(MOVES)){
+    const rest=findPath(r+dr,c+dc,seen);
+    if(rest)return[[r,c],...rest];
+  }
+  return null;
+}
+$("find").onclick=()=>{
+  reset();
+  const p=findPath(s.r,s.c,new Set());
+  if(!p){say("No path to the target.");return}
+  const list=[];let d=s.d;
+  for(let i=1;i<p.length;i++){
+    const need=[...DIRS].find(n=>MOVES[n][0]===p[i][0]-p[i-1][0]&&MOVES[n][1]===p[i][1]-p[i-1][1]);
+    list.push(...[[],["R"],["R","R"],["L"]][(DIRS.indexOf(need)-DIRS.indexOf(d)+4)%4],"F");d=need;
+  }
+  play(list);
+};
+$("run").onclick=()=>run($("cmd").value);
+$("reset").onclick=reset;
+document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{clearInterval(timer);step(b.dataset.a)});
+document.onkeydown=e=>{
+  if(e.target.tagName==="INPUT"||e.metaKey||e.ctrlKey)return;
+  const a={ArrowUp:"F",ArrowLeft:"L",ArrowRight:"R",p:"P",c:"C"}[e.key];
+  if(a){e.preventDefault();clearInterval(timer);step(a)}
+};
+reset();
+</script>
 </body>
 </html>
+
 
