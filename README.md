@@ -2,7 +2,7 @@
 
 A Python simulator for a battery-powered robot that carries lab packages across a grid map. Group lab project (CEA 1, 3 members).
 
-![Demo route](robocart_demo.png)
+Live Demo: https://rayyanh2007.github.io/CEA1-Robot-Navigation-Simulator/
 
 ## Features
 - Loads and validates the map, and draws the robot as `^ > v <`
@@ -13,11 +13,6 @@ A Python simulator for a battery-powered robot that carries lab packages across 
 
 ## Requirements
 Python 3, standard library only.
-
-## Run
-```bash
-python 2026-EE-106_CEA1.py
-```
 
 Menu: `1` show map, `2` run commands, `3` mission report, `4` find route, `5` quit.
 
