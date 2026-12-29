@@ -34,7 +34,13 @@
 - **Notes:** Earlier tests did not catch these because the handout rules were not available then. The instructor's hidden test cannot be checked, and very large maps could still hit the recursion limit.
 
 ## Entry 5 - Report, demo image and publishing 
-- **Prompt:** Asked for the report as PDF and an editable copy, a demo image, a LinkedIn description and help with GitHub.
+- **Prompt:** Asked for the report as a PDF and an editable copy, a demo image, a LinkedIn description and help with GitHub.
 - **Test:** Ran the five test missions (success with pickup and charge, crash, out of battery, invalid command, failed action).
 - **Result:** All five gave the expected status. Got the report (PDF and Word), `robocart_demo.png`, a project description and commit steps.
 - **Notes:** AI help is also declared in the report, as the handout requires.
+
+## Entry 6 - Code Pasting in CEA-1. Starter File
+**Tool:** Claude
+**Prompt:** Paste this code into the spaces of the CEA 1 starter file.
+**What I got:** The filled-in file 2026-EE-106_CEA1.py
+**What I checked or changed:** Ran the program and tested the route finder.
