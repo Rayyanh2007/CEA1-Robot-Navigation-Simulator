@@ -1,12 +1,21 @@
 """
-CEA 1 - Robot Navigation Simulator
+CEA 1 - Robot Navigation Simulator (starter file)
 
 Group leader's roll number: 2026-EE-106
 Members: 2026-EE-101, 2026-EE-104, 2026-EE-106
+
+1. Run get_my_map.py, type the leader's roll number, and paste the printed
+   block (MAP, START, BATTERY, TURN_COST, TARGET) just below this comment.
+   Do not edit the block.
+2. Fill in the functions. Keep the names and arguments of the REQUIRED ones.
+3. Rename this file to  <leader roll number>_CEA1.py  before submitting,
+   for example  2023-EE-107_CEA1.py
 """
 
 import copy
 import sys
+
+# ---------------- PASTE YOUR MAP BLOCK HERE ----------------
 
 # MAP BLOCK:
 # Roll number: 2026-EE-106
@@ -25,6 +34,7 @@ START = (0, 0, 'E')        # (row, col, direction)
 BATTERY = 50
 TURN_COST = 1
 TARGET = (8, 9)       # (row, col) for find_path
+
 # -----------------------------------------------------------
 
 DIRS = ["N", "E", "S", "W"]                       # clockwise order
